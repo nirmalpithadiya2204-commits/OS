@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OS Scheduling Simulator - Ultra</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
+        
+        :root {
+            --primary: #6366f1;
+            --secondary: #10b981;
+            --accent: #f59e0b;
+            --bg-main: #f8fafc;
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: var(--bg-main);
+            color: #1e293b;
+        }
+
+        .premium-card {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 20px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02), 0 2px 4px -1px rgba(0, 0, 0, 0.01);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .premium-card:hover {
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.03);
+        }
+
+        .sidebar-item-active {
+            background: linear-gradient(to right, rgba(99, 102, 241, 0.1), transparent);
+            border-left: 4px solid var(--primary);
+        }
+
+        .gantt-container {
+            position: relative;
+            background: #f1f5f9;
+            border-radius: 12px;
+            padding: 24px 12px;
+            min-height: 120px;
+        }
+
+        .gantt-bar {
+            height: 50px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 800;
+            font-size: 0.75rem;
+            border-radius: 8px;
+            margin: 0 2px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            transition: all 0.3s;
+            cursor: pointer;
+            position: relative;
+        }
+
+        .gantt-bar:hover {
+            transform: translateY(-4px);
+            filter: brightness(1.1);
+        }
+
+        .time-label-bubble {
+            position: absolute;
+            bottom: -32px;
+            left: 0;
+            background: white;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.65rem;
+            font-weight: 700;
+            color: #64748b;
+            border: 1px solid #e2e8f0;
+            transform: translateX(-50%);
+        }
+
+        .process-input-row {
+            animation: fadeIn 0.4s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .custom-scroll::-webkit-scrollbar { height: 6px; width: 4px; }
+        .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+
+        .stat-badge {
+            padding: 4px 12px;
+            border-radius: 9999px;
+            font-size: 0.7rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+    </style>
+</head>
+<body class="antialiased">
+    <div class="flex min-h-screen">
+        <!-- Sidebar Navigation -->
+        <aside class="hidden lg:flex flex-col w-72 bg-white border-r border-slate-200 sticky top-0 h-screen z-20">
+            <div class="p-8">
+                <div class="flex items-center gap-3 mb-10">
+                    <div class="bg-indigo-600 text-white w-10 h-10 rounded-2xl flex items-center justify-center shadow-lg shadow-indigo-200">
+                        <i class="fas fa-bolt text-lg"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-xl font-black text-slate-800 tracking-tight leading-none">OS Viz</h1>
+                        <p class="text-[10px] font-bold text-indigo-500 uppercase mt-1">Version 2.0 Pro</p>
+                    </div>
+                </div>
+
+                <nav class="space-y-1">
+                    <p class="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest px-4 mb-3">Core Logic</p>
+                    <div class="space-y-6">
+                        <div class="px-2">
+                            <label class="block text-xs font-bold text-slate-500 mb-2 ml-2">Select Algorithm</label>
+                            <select id="algoSelect" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:ring-2 focus:ring-indigo-500 transition-all cursor-pointer">
+                                <option value="fcfs">FCFS</option>
+                                <option value="sjf">SJF (Non-Preemptive)</option>
+                                <option value="srtn">SRTN (Preemptive)</option>
+                                <option value="priority_np">Priority (Non-Preemptive)</option>
+                                <option value="priority_p">Priority (Preemptive)</option>
+                                <option value="rr">Round Robin</option>
+                            </select>
+                        </div>
+
+                        <div id="rrConfig" class="hidden px-2 animate-fade-in">
+                            <label class="block text-xs font-bold text-slate-500 mb-2 ml-2">Time Quantum (ms)</label>
+                            <input type="number" id="timeQuantum" value="2" min="1" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold">
+                        </div>
+
+                        <div class="px-2 pt-4 border-t border-slate-100">
+                            <p class="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest mb-4">Quick Actions</p>
+                            <div class="grid grid-cols-2 gap-2">
+                                <button onclick="randomizeData()" class="px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-600 rounded-lg text-xs font-bold transition-all border border-slate-200">
+                                    <i class="fas fa-random mr-1"></i> Random
+                                </button>
+                                <button onclick="resetApp()" class="px-3 py-2 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg text-xs font-bold transition-all border border-red-100">
+                                    <i class="fas fa-trash-alt mr-1"></i> Reset
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </nav>
+            </div>
+            
+            <div class="mt-auto p-6 bg-slate-50 border-t border-slate-100">
+                <div class="flex items-center gap-3">
+                    <div class="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center">
+                        <i class="fas fa-user text-slate-400 text-xs"></i>
+                    </div>
+                    <div>
+                        <p class="text-xs font-bold text-slate-700">Guest User</p>
+                        <p class="text-[10px] text-slate-400">Simulation Environment</p>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Dashboard Content -->
+        <main class="flex-1 p-4 lg:p-10 max-w-7xl">
+            <!-- Top Dashboard Stats -->
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+                <div class="premium-card p-5">
+                    <p class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider mb-2">Throughput</p>
+                    <h3 id="statThroughput" class="text-2xl font-black text-slate-800">0.00 <span class="text-xs font-medium text-slate-400">p/ms</span></h3>
+                </div>
+                <div class="premium-card p-5">
+                    <p class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider mb-2">Avg Turnaround</p>
+                    <h3 id="avgTAT" class="text-2xl font-black text-slate-800">0.00 <span class="text-xs font-medium text-slate-400">ms</span></h3>
+                </div>
+                <div class="premium-card p-5">
+                    <p class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider mb-2">Avg Waiting</p>
+                    <h3 id="avgWT" class="text-2xl font-black text-slate-800">0.00 <span class="text-xs font-medium text-slate-400">ms</span></h3>
+                </div>
+                <div class="premium-card p-5">
+                    <p class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider mb-2">CPU Efficiency</p>
+                    <h3 id="statEfficiency" class="text-2xl font-black text-indigo-600">0%</h3>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 xl:grid-cols-12 gap-8">
+                <!-- Left: Process Entry -->
+                <div class="xl:col-span-5 space-y-6">
+                    <div class="premium-card p-6">
+                        <div class="flex items-center justify-between mb-6">
+                            <h2 class="font-bold text-slate-800">Process Management</h2>
+                            <button id="addProcess" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2">
+                                <i class="fas fa-plus"></i> Add Process
+                            </button>
+                        </div>
+
+                        <div id="processList" class="space-y-3 max-h-[480px] overflow-y-auto pr-2 custom-scroll">
+                            <!-- Process inputs go here -->
+                        </div>
+
+                        <button id="solveBtn" class="w-full mt-8 bg-slate-900 hover:bg-black text-white font-bold py-4 rounded-2xl transition-all flex items-center justify-center gap-3 group">
+                            <i class="fas fa-play text-indigo-400 group-hover:scale-125 transition-transform"></i> Run Computation
+                        </button>
+                    </div>
+
+                    <!-- Formula Reference (Simplified) -->
+                    <div class="premium-card p-6 bg-slate-900 text-white border-0 shadow-xl shadow-slate-200">
+                        <h3 class="text-sm font-bold mb-4 flex items-center gap-2">
+                            <i class="fas fa-info-circle text-indigo-400"></i> Logic Quick-Reference
+                        </h3>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div class="p-3 bg-slate-800 rounded-xl border border-slate-700">
+                                <p class="text-[9px] font-bold text-slate-400 uppercase mb-1">TAT Formula</p>
+                                <p class="text-xs font-mono">CT - AT</p>
+                            </div>
+                            <div class="p-3 bg-slate-800 rounded-xl border border-slate-700">
+                                <p class="text-[9px] font-bold text-slate-400 uppercase mb-1">WT Formula</p>
+                                <p class="text-xs font-mono">TAT - BT</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right: Visualization & Table -->
+                <div class="xl:col-span-7 space-y-6">
+                    <!-- Gantt Chart -->
+                    <div class="premium-card p-6">
+                        <h2 class="font-bold text-slate-800 mb-6 flex items-center gap-2">
+                            <i class="fas fa-chart-line text-indigo-500"></i> Execution Timeline
+                        </h2>
+                        
+                        <div class="gantt-container overflow-x-auto custom-scroll" id="ganttWrapper">
+                            <div id="ganttContainer" class="flex min-w-max pb-4">
+                                <!-- Gantt blocks go here -->
+                            </div>
+                        </div>
+
+                        <!-- Legend -->
+                        <div id="legendContainer" class="mt-8 flex flex-wrap gap-4 pt-4 border-t border-slate-100">
+                            <!-- Dynamic legends -->
+                        </div>
+                    </div>
+
+                    <!-- Result Table -->
+                    <div class="premium-card overflow-hidden">
+                        <div class="p-5 border-b border-slate-100 bg-slate-50/50">
+                            <h2 class="font-bold text-slate-800">Computational Results</h2>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-sm">
+                                <thead>
+                                    <tr class="text-[10px] font-extrabold text-slate-400 uppercase bg-slate-50/50">
+                                        <th class="px-6 py-4">Process</th>
+                                        <th class="px-6 py-4">AT</th>
+                                        <th class="px-6 py-4">BT</th>
+                                        <th id="priorityHead" class="px-6 py-4 hidden">PRIO</th>
+                                        <th class="px-6 py-4">CT</th>
+                                        <th class="px-6 py-4 text-indigo-600">TAT</th>
+                                        <th class="px-6 py-4 text-emerald-600">WT</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="resultBody" class="divide-y divide-slate-100">
+                                    <!-- Table data -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        let processCount = 0;
+        const colors = [
+            '#6366f1', '#10b981', '#f59e0b', '#ef4444', 
+            '#8b5cf6', '#06b6d4', '#ec4899', '#f43f5e',
+            '#0ea5e9', '#84cc16'
+        ];
+
+        function createProcessInput(at = 0, bt = 5, prio = 1) {
+            processCount++;
+            const div = document.createElement('div');
+            div.className = 'process-input-row p-4 bg-slate-50 border border-slate-200 rounded-2xl relative group';
+            div.id = `p-input-${processCount}`;
+            div.innerHTML = `
+                <button onclick="removeProcess(${processCount})" class="absolute -top-2 -right-2 bg-white text-slate-300 hover:text-red-500 w-7 h-7 rounded-full flex items-center justify-center shadow-sm border border-slate-100 opacity-0 group-hover:opacity-100 transition-all">
+                    <i class="fas fa-times text-[10px]"></i>
+                </button>
+                <div class="grid grid-cols-4 gap-3 items-end">
+                    <div class="col-span-1">
+                        <label class="text-[9px] font-bold text-slate-400 uppercase block mb-1">PID</label>
+                        <input type="text" value="P${processCount}" class="pid w-full bg-white px-2 py-1.5 border border-slate-200 rounded-lg text-xs font-bold text-slate-700">
+                    </div>
+                    <div class="col-span-1">
+                        <label class="text-[9px] font-bold text-slate-400 uppercase block mb-1">Arrival</label>
+                        <input type="number" value="${at}" min="0" class="at w-full bg-white px-2 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold">
+                    </div>
+                    <div class="col-span-1">
+                        <label class="text-[9px] font-bold text-slate-400 uppercase block mb-1">Burst</label>
+                        <input type="number" value="${bt}" min="1" class="bt w-full bg-white px-2 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold">
+                    </div>
+                    <div class="col-span-1 priority-input hidden">
+                        <label class="text-[9px] font-bold text-slate-400 uppercase block mb-1">Prio</label>
+                        <input type="number" value="${prio}" min="1" class="priority w-full bg-white px-2 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold">
+                    </div>
+                </div>
+            `;
+            document.getElementById('processList').appendChild(div);
+            updatePriorityVisibility();
+        }
+
+        function removeProcess(id) {
+            const el = document.getElementById(`p-input-${id}`);
+            if (el) el.remove();
+        }
+
+        function updatePriorityVisibility() {
+            const isPrio = document.getElementById('algoSelect').value.startsWith('priority');
+            document.querySelectorAll('.priority-input').forEach(el => el.classList.toggle('hidden', !isPrio));
+            document.getElementById('priorityHead').classList.toggle('hidden', !isPrio);
+        }
+
+        function randomizeData() {
+            document.getElementById('processList').innerHTML = '';
+            processCount = 0;
+            const n = Math.floor(Math.random() * 4) + 3;
+            for(let i=0; i<n; i++) {
+                createProcessInput(Math.floor(Math.random() * 10), Math.floor(Math.random() * 8) + 2, Math.floor(Math.random() * 10) + 1);
+            }
+            solve();
+        }
+
+        function resetApp() {
+            document.getElementById('processList').innerHTML = '';
+            processCount = 0;
+            document.getElementById('ganttContainer').innerHTML = '<div class="flex items-center justify-center w-full h-24 text-slate-400 italic">No timeline computed</div>';
+            document.getElementById('resultBody').innerHTML = '';
+            document.getElementById('legendContainer').innerHTML = '';
+            ['avgTAT', 'avgWT', 'statThroughput', 'statEfficiency'].forEach(id => {
+                document.getElementById(id).innerText = id === 'statEfficiency' ? '0%' : '0.00';
+            });
+        }
+
+        document.getElementById('algoSelect').addEventListener('change', () => {
+            document.getElementById('rrConfig').classList.toggle('hidden', document.getElementById('algoSelect').value !== 'rr');
+            updatePriorityVisibility();
+        });
+
+        document.getElementById('addProcess').addEventListener('click', () => createProcessInput());
+
+        // --- CALCULATION LOGIC ---
+
+        function getProcesses() {
+            return Array.from(document.querySelectorAll('#processList > div')).map((row, idx) => ({
+                id: row.querySelector('.pid').value,
+                at: parseInt(row.querySelector('.at').value) || 0,
+                bt: parseInt(row.querySelector('.bt').value) || 0,
+                priority: parseInt(row.querySelector('.priority').value) || 1,
+                color: colors[idx % colors.length]
+            }));
+        }
+
+        function solve() {
+            const procs = getProcesses();
+            if(!procs.length) return;
+            const algo = document.getElementById('algoSelect').value;
+            let timeline = [], results = [];
+
+            if(algo === 'fcfs') results = solveFCFS(procs, timeline);
+            else if(algo === 'sjf') results = solveSJF(procs, timeline);
+            else if(algo === 'srtn') results = solveSRTN(procs, timeline);
+            else if(algo === 'priority_np') results = solvePriorityNP(procs, timeline);
+            else if(algo === 'priority_p') results = solvePriorityP(procs, timeline);
+            else if(algo === 'rr') results = solveRR(procs, timeline, parseInt(document.getElementById('timeQuantum').value) || 2);
+
+            renderUI(timeline, results);
+        }
+
+        // --- ALGORITHMS (Standard Logic) ---
+
+        function solveFCFS(ps, tl) {
+            ps.sort((a,b) => a.at - b.at);
+            let cur = 0;
+            return ps.map(p => {
+                if(cur < p.at) { tl.push({ id: 'Idle', start: cur, end: p.at, color: '#e2e8f0' }); cur = p.at; }
+                const start = cur; cur += p.bt;
+                tl.push({ id: p.id, start, end: cur, color: p.color });
+                return { ...p, ct: cur, tat: cur - p.at, wt: cur - p.at - p.bt };
+            });
+        }
+
+        function solveSJF(ps, tl) {
+            let cur = 0, done = 0, n = ps.length;
+            const res = [], isDone = new Array(n).fill(false);
+            while(done < n) {
+                let idx = -1, min = Infinity;
+                for(let i=0; i<n; i++) {
+                    if(ps[i].at <= cur && !isDone[i] && ps[i].bt < min) { min = ps[i].bt; idx = i; }
+                }
+                if(idx !== -1) {
+                    tl.push({ id: ps[idx].id, start: cur, end: cur + ps[idx].bt, color: ps[idx].color });
+                    cur += ps[idx].bt; isDone[idx] = true; done++;
+                    res.push({ ...ps[idx], ct: cur, tat: cur - ps[idx].at, wt: cur - ps[idx].at - ps[idx].bt });
+                } else {
+                    let next = Math.min(...ps.filter((_,i) => !isDone[i]).map(p => p.at));
+                    tl.push({ id: 'Idle', start: cur, end: next, color: '#e2e8f0' });
+                    cur = next;
+                }
+            }
+            return res;
+        }
+
+        function solveSRTN(ps, tl) {
+            let cur = 0, done = 0, n = ps.length;
+            const res = [], rem = ps.map(p => p.bt), isDone = new Array(n).fill(false);
+            let last = null;
+            while(done < n) {
+                let idx = -1, min = Infinity;
+                for(let i=0; i<n; i++) {
+                    if(ps[i].at <= cur && !isDone[i] && rem[i] < min && rem[i] > 0) { min = rem[i]; idx = i; }
+                }
+                if(idx !== -1) {
+                    if(last !== ps[idx].id) {
+                        if(tl.length && !tl[tl.length-1].end) tl[tl.length-1].end = cur;
+                        tl.push({ id: ps[idx].id, start: cur, color: ps[idx].color });
+                    }
+                    rem[idx]--; cur++; last = ps[idx].id;
+                    if(rem[idx] === 0) {
+                        tl[tl.length-1].end = cur;
+                        res.push({ ...ps[idx], ct: cur, tat: cur - ps[idx].at, wt: cur - ps[idx].at - ps[idx].bt });
+                        isDone[idx] = true; done++; last = null;
+                    }
+                } else {
+                    if(last !== 'Idle') {
+                        if(tl.length && !tl[tl.length-1].end) tl[tl.length-1].end = cur;
+                        tl.push({ id: 'Idle', start: cur, color: '#e2e8f0' });
+                    }
+                    cur++; last = 'Idle';
+                }
+            }
+            return res;
+        }
+
+        function solvePriorityNP(ps, tl) {
+            let cur = 0, done = 0, n = ps.length;
+            const res = [], isDone = new Array(n).fill(false);
+            while(done < n) {
+                let idx = -1, best = Infinity;
+                for(let i=0; i<n; i++) {
+                    if(ps[i].at <= cur && !isDone[i] && ps[i].priority < best) { best = ps[i].priority; idx = i; }
+                }
+                if(idx !== -1) {
+                    tl.push({ id: ps[idx].id, start: cur, end: cur + ps[idx].bt, color: ps[idx].color });
+                    cur += ps[idx].bt; isDone[idx] = true; done++;
+                    res.push({ ...ps[idx], ct: cur, tat: cur - ps[idx].at, wt: cur - ps[idx].at - ps[idx].bt });
+                } else {
+                    let next = Math.min(...ps.filter((_,i) => !isDone[i]).map(p => p.at));
+                    tl.push({ id: 'Idle', start: cur, end: next, color: '#e2e8f0' });
+                    cur = next;
+                }
+            }
+            return res;
+        }
+
+        function solvePriorityP(ps, tl) {
+            let cur = 0, done = 0, n = ps.length;
+            const res = [], rem = ps.map(p => p.bt), isDone = new Array(n).fill(false);
+            let last = null;
+            while(done < n) {
+                let idx = -1, best = Infinity;
+                for(let i=0; i<n; i++) {
+                    if(ps[i].at <= cur && !isDone[i] && ps[i].priority < best && rem[i] > 0) { best = ps[i].priority; idx = i; }
+                }
+                if(idx !== -1) {
+                    if(last !== ps[idx].id) {
+                        if(tl.length && !tl[tl.length-1].end) tl[tl.length-1].end = cur;
+                        tl.push({ id: ps[idx].id, start: cur, color: ps[idx].color });
+                    }
+                    rem[idx]--; cur++; last = ps[idx].id;
+                    if(rem[idx] === 0) {
+                        tl[tl.length-1].end = cur;
+                        res.push({ ...ps[idx], ct: cur, tat: cur - ps[idx].at, wt: cur - ps[idx].at - ps[idx].bt });
+                        isDone[idx] = true; done++; last = null;
+                    }
+                } else {
+                    if(last !== 'Idle') {
+                        if(tl.length && !tl[tl.length-1].end) tl[tl.length-1].end = cur;
+                        tl.push({ id: 'Idle', start: cur, color: '#e2e8f0' });
+                    }
+                    cur++; last = 'Idle';
+                }
+            }
+            return res;
+        }
+
+        function solveRR(ps, tl, tq) {
+            ps.sort((a,b) => a.at - b.at);
+            let cur = 0, done = 0, n = ps.length;
+            const rem = ps.map(p => p.bt), res = [], queue = [], inQ = new Array(n).fill(false);
+            const check = () => { ps.forEach((p,i) => { if(p.at <= cur && !inQ[i] && rem[i]>0) { queue.push(i); inQ[i]=true; } }); };
+            check();
+            while(done < n) {
+                if(queue.length) {
+                    let i = queue.shift();
+                    let slice = Math.min(rem[i], tq);
+                    tl.push({ id: ps[i].id, start: cur, end: cur+slice, color: ps[i].color });
+                    cur += slice; rem[i] -= slice;
+                    check();
+                    if(rem[i] > 0) queue.push(i);
+                    else {
+                        res.push({ ...ps[i], ct: cur, tat: cur-ps[i].at, wt: cur-ps[i].at-ps[i].bt });
+                        done++;
+                    }
+                } else {
+                    let next = Math.min(...ps.filter((_,i) => rem[i]>0).map(p => p.at));
+                    tl.push({ id: 'Idle', start: cur, end: next, color: '#e2e8f0' });
+                    cur = next; check();
+                }
+            }
+            return res;
+        }
+
+        // --- UI RENDERING ---
+
+        function renderUI(timeline, results) {
+            const container = document.getElementById('ganttContainer');
+            container.innerHTML = '';
+            
+            const merged = [];
+            timeline.forEach(b => {
+                if(merged.length && merged[merged.length-1].id === b.id && merged[merged.length-1].end === b.start) {
+                    merged[merged.length-1].end = b.end;
+                } else { merged.push({...b}); }
+            });
+
+            const scale = 40;
+            merged.forEach((b, i) => {
+                const bar = document.createElement('div');
+                bar.className = 'gantt-bar';
+                bar.style.backgroundColor = b.color;
+                bar.style.flex = `0 0 ${(b.end - b.start) * scale}px`;
+                bar.innerHTML = b.id !== 'Idle' ? b.id : '';
+                bar.innerHTML += `<span class="time-label-bubble">${b.start}</span>`;
+                if(i === merged.length-1) bar.innerHTML += `<span class="time-label-bubble" style="left: 100%">${b.end}</span>`;
+                container.appendChild(bar);
+            });
+
+            // Table
+            const body = document.getElementById('resultBody');
+            body.innerHTML = '';
+            let sTat = 0, sWt = 0, totalBurst = 0;
+            const isPrio = document.getElementById('algoSelect').value.startsWith('priority');
+
+            results.sort((a,b) => (parseInt(a.id.replace(/\D/g,'')) || 0) - (parseInt(b.id.replace(/\D/g,'')) || 0));
+            results.forEach(p => {
+                sTat += p.tat; sWt += p.wt; totalBurst += p.bt;
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-50 transition-all';
+                tr.innerHTML = `
+                    <td class="px-6 py-4"><span class="stat-badge" style="background: ${p.color}20; color: ${p.color}">${p.id}</span></td>
+                    <td class="px-6 py-4 font-semibold text-slate-500">${p.at}</td>
+                    <td class="px-6 py-4 font-semibold text-slate-500">${p.bt}</td>
+                    ${isPrio ? `<td class="px-6 py-4 font-semibold text-slate-500">${p.priority}</td>` : ''}
+                    <td class="px-6 py-4 font-bold text-slate-700">${p.ct}</td>
+                    <td class="px-6 py-4 font-black text-indigo-600">${p.tat}</td>
+                    <td class="px-6 py-4 font-black text-emerald-600">${p.wt}</td>
+                `;
+                body.appendChild(tr);
+            });
+
+            // Stats
+            const totalTime = merged[merged.length-1].end;
+            document.getElementById('avgTAT').innerText = (sTat/results.length).toFixed(2);
+            document.getElementById('avgWT').innerText = (sWt/results.length).toFixed(2);
+            document.getElementById('statThroughput').innerText = (results.length / totalTime).toFixed(3);
+            document.getElementById('statEfficiency').innerText = Math.round((totalBurst / totalTime) * 100) + '%';
+
+            // Legend
+            const leg = document.getElementById('legendContainer');
+            leg.innerHTML = '';
+            results.forEach(p => {
+                const item = document.createElement('div');
+                item.className = 'flex items-center gap-2 text-[10px] font-bold text-slate-500 uppercase';
+                item.innerHTML = `<div class="w-3 h-3 rounded-full" style="background: ${p.color}"></div> ${p.id}`;
+                leg.appendChild(item);
+            });
+            const idle = document.createElement('div');
+            idle.className = 'flex items-center gap-2 text-[10px] font-bold text-slate-500 uppercase';
+            idle.innerHTML = `<div class="w-3 h-3 rounded-full bg-slate-200"></div> Idle`;
+            leg.appendChild(idle);
+        }
+
+        document.getElementById('solveBtn').addEventListener('click', solve);
+        window.onload = () => { randomizeData(); };
+    </script>
+</body>
+</html>
